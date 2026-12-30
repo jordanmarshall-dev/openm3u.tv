@@ -7,7 +7,7 @@ from itertools import pairwise
 import httpx
 
 from openm3u.checks import Check, Checks
-from openm3u.models import Program
+from openm3u.models import Program, StreamReport
 from openm3u.pipeline import fill, run, summary, write
 from openm3u.settings import Settings
 from openm3u.site import publish
@@ -213,6 +213,16 @@ def test_away_from_home_a_refusal_is_inconclusive(tmp_path):
     assert by_name(result)["CBC News"].channel.report.reason == "unverified"
     at_home = build(tmp_path, client=server(geo={"cbc-news"}), runs_in="ca")
     assert "CBC News" not in by_name(at_home)
+
+
+def test_a_rate_limited_stream_is_kept_not_called_dead(tmp_path, monkeypatch):
+    def busy(channels, *args, **kwargs):
+        for c in channels:
+            c.report = StreamReport(False, "http 429")
+
+    monkeypatch.setattr("openm3u.pipeline.health.check", busy)
+    result = build(tmp_path, runs_in="ca")
+    assert by_name(result)["CBC News"].channel.report.reason == "unverified"
 
 
 def test_in_country_checks_settle_unverified_streams(tmp_path):

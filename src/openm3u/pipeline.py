@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 
 # From outside a region, a 401/403/451 most likely means "not from here", not "dead".
 GEO_BLOCKED = re.compile(r"\bhttp (401|403|451)\b")
+RATE_LIMITED = re.compile(r"\bhttp 429\b")
 # Silences shorter than this are left alone; apps draw them as part of the next show.
 GAP = timedelta(minutes=15)
 HOUR = timedelta(hours=1)
@@ -239,6 +240,10 @@ def test_streams(
     run from inside the country (see checks.py) settles it."""
     client = client or httpx.Client(timeout=settings.health_timeout, follow_redirects=True)
     health.check(channels, client, settings.health_concurrency)
+    for channel in channels:
+        # "Too many requests" says we were asking too fast, not that it's dead.
+        if RATE_LIMITED.search(channel.report.reason or ""):
+            channel.report = StreamReport(True, "unverified")
     if settings.runs_in and settings.runs_in != region.code:
         for channel in channels:
             if GEO_BLOCKED.search(channel.report.reason or ""):
